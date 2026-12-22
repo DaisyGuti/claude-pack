@@ -571,7 +571,7 @@ def tick(tracker: Tracker, memory: Memory) -> tuple[list[tuple[Event, Item]], Me
 
 
 def event_line(event: Event, item: Item) -> str:
-    return f"{event} {json.dumps(asdict(item), ensure_ascii=False)}"
+    return f"{event} {json.dumps(asdict(item), ensure_ascii=True)}"
 
 
 def memory_path(data_dir: Path, board: registry.Board) -> Path:

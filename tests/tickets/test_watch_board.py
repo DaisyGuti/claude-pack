@@ -204,7 +204,7 @@ def test_a_running_watcher_retries_a_failed_tick_and_stops_on_a_401(
     assert "glab auth login --hostname gitlab.example.com" in str(stopped.value)
     out = capsys.readouterr()
     assert "the tick failed" in out.err and "connection reset" in out.err
-    assert sorted(line.split(" ", 1)[0] for line in out.out.split("\n") if line) == [
+    assert sorted(line.split(" ", 1)[0] for line in out.out.splitlines()) == [
         Event.CONFLICT, Event.NEW_READY, Event.QUEUE_READY
     ]  # fmt: skip
 
@@ -277,6 +277,15 @@ def test_an_open_review_missing_from_the_list_keeps_its_events() -> None:
     # Back in the list and still mergeable: QUEUE_READY does not fire a second time.
     tracker.run.responses.update(GITLAB_TICK_1)
     assert watch.tick(tracker, memory)[0] == []
+
+
+def test_a_title_with_a_unicode_line_separator_stays_on_one_line() -> None:
+    item = watch.Item("group/project", 12, "Reject\u2028emails", "https://x/12", None)
+
+    line = watch.event_line(Event.NEW_READY, item)
+
+    assert len(line.splitlines()) == 1
+    assert json.loads(line.split(" ", 1)[1])["title"] == "Reject\u2028emails"
 
 
 def test_a_ready_issue_on_a_later_page_is_found() -> None:
