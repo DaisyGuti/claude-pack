@@ -206,6 +206,12 @@ def parse_json(text: str) -> Any:
         raise TrackerError(f"the tracker CLI printed something that is not JSON ({err})") from err
 
 
+def parse_ndjson(out: str) -> list[dict[str, Any]]:
+    """One JSON document per line of `--output ndjson`. Split on newline only: `splitlines()`
+    also breaks on U+2028, U+0085 and similar, which JSON allows unescaped inside a title."""
+    return [parse_json(line) for line in out.split("\n") if line.strip()]
+
+
 def encode(path: str) -> str:
     """A group or project path as one URL segment (`a/b` -> `a%2Fb`)."""
     return quote(path, safe="")
@@ -429,8 +435,7 @@ class GitLab(Tracker):
         return str(parse_json(self.api("user"))["username"])
 
     def ndjson(self, path: str) -> list[dict[str, Any]]:
-        out = self.api("--paginate", "--output", "ndjson", path)
-        return [parse_json(line) for line in out.splitlines() if line.strip()]
+        return parse_ndjson(self.api("--paginate", "--output", "ndjson", path))
 
     def read_snapshot(self) -> Snapshot:
         reviews: list[Review] = []
@@ -476,14 +481,10 @@ class GitLab(Tracker):
             "    nodes { iid title webUrl author { username } namespace { fullPath }\n"
             "      widgets { ... on WorkItemWidgetStatus { status { name } } } } } } }\n"
         )
-        pages = [
-            parse_json(line)
-            for line in self.api(
-                "graphql", "--paginate", "--output", "ndjson", "-f", f"path={path}",
-                "-f", f"query={query}",
-            ).splitlines()
-            if line.strip()
-        ]  # fmt: skip
+        pages = parse_ndjson(
+            self.api("graphql", "--paginate", "--output", "ndjson", "-f", f"path={path}",
+                     "-f", f"query={query}")
+        )  # fmt: skip
         if any(page["data"]["namespace"] is None for page in pages):
             raise TrackerError(f"{path} was not found or this login cannot read it")
         return tuple(

@@ -204,7 +204,7 @@ def test_a_running_watcher_retries_a_failed_tick_and_stops_on_a_401(
     assert "glab auth login --hostname gitlab.example.com" in str(stopped.value)
     out = capsys.readouterr()
     assert "the tick failed" in out.err and "connection reset" in out.err
-    assert sorted(line.split(" ", 1)[0] for line in out.out.splitlines()) == [
+    assert sorted(line.split(" ", 1)[0] for line in out.out.split("\n") if line) == [
         Event.CONFLICT, Event.NEW_READY, Event.QUEUE_READY
     ]  # fmt: skip
 

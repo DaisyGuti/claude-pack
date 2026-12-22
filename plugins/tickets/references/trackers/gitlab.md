@@ -345,6 +345,11 @@ Cost: the unfiltered read took about 25 seconds for 459 open issues across 12 pr
 the checked board (every one with a Status), and 1331 open issues took 14 pages on the rcf
 board.
 
+Checked live 2026-12-22 on rcf board 6 (glab 1.130.0, GitLab 19.5): `--paginate --output
+ndjson` on this GraphQL call prints one JSON document per line, 14 pages for 1331 open
+issues in 33 seconds, and the jq returned 37 Ready, matching the server's per-status-id
+count.
+
 The settle step's closed call keeps the server filter: it is the same command with
 `-f state=closed` and, in the query, `$lane: String` declared and
 `status: {name: $lane}` added to `workItems`, run once for each lane other than done with
