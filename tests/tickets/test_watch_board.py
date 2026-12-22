@@ -79,7 +79,7 @@ GITHUB_USER = {"github.com user": fixture("github_user.json")}
 GITHUB_TICK_1 = {**SIGNED_IN, **GITHUB_USER, "graphql": fixture("github_tick1.json")}
 GITLAB_USER = {"gitlab.example.com user": fixture("gitlab_user.json")}
 GITLAB_LABEL_READY = {"/issues?": fixture("gitlab_ready_issues.ndjson")}
-GITLAB_STATUS_READY = {"graphql": fixture("gitlab_ready_work_items.json")}
+GITLAB_STATUS_READY = {"graphql": fixture("gitlab_ready_work_items.ndjson")}
 GITLAB_MRS = "author_username=user"
 GITLAB_TICK_1 = {GITLAB_MRS: fixture("gitlab_mrs_tick1.ndjson")}
 GITLAB_TICK_2 = {
@@ -279,13 +279,30 @@ def test_an_open_review_missing_from_the_list_keeps_its_events() -> None:
     assert watch.tick(tracker, memory)[0] == []
 
 
-def test_a_list_longer_than_a_page_is_reported(capsys: pytest.CaptureFixture[str]) -> None:
-    lane = json.loads(fixture("gitlab_ready_work_items.json"))
-    lane["data"]["namespace"]["workItems"]["pageInfo"]["hasNextPage"] = True
-    tracker = gitlab_tracker({**GITLAB_TICK_1, "graphql": json.dumps(lane)})
+def test_a_title_with_a_unicode_line_separator_stays_on_one_line() -> None:
+    item = watch.Item("group/project", 12, "Reject\u2028emails", "https://x/12", None)
 
-    watch.tick(tracker, watch.Memory.empty())
-    assert "the Ready lane has more than 100" in capsys.readouterr().err
+    line = watch.event_line(Event.NEW_READY, item)
+
+    assert len(line.splitlines()) == 1
+    assert json.loads(line.split(" ", 1)[1])["title"] == "Reject\u2028emails"
+
+
+def test_a_ready_issue_on_a_later_page_is_found() -> None:
+    first = fixture("gitlab_ready_work_items.ndjson").strip()
+    second = json.loads(first)
+    second["data"]["namespace"]["workItems"]["nodes"] = [
+        {
+            "iid": "20", "title": "Found on page two", "author": None,
+            "webUrl": "https://gitlab.example.com/group/project/-/work_items/20",
+            "namespace": {"fullPath": "group/project"},
+            "widgets": [{"status": {"name": "Ready"}}],
+        }
+    ]  # fmt: skip
+    tracker = gitlab_tracker({**GITLAB_TICK_1, "graphql": f"{first}\n{json.dumps(second)}\n"})
+
+    events, _ = watch.tick(tracker, watch.Memory.empty())
+    assert [number for event, number in events_of(events) if event == "NEW_READY"] == [12, 20]
 
 
 def test_a_second_watcher_on_the_same_board_is_refused(
