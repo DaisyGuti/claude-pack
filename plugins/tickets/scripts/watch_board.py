@@ -466,27 +466,32 @@ class GitLab(Tracker):
         )  # fmt: skip
 
     def ready_by_status(self, path: str) -> tuple[Item, ...]:
+        # No `status:` filter: GitLab's server-side filter lags the Status widget for recently
+        # changed issues, so the widget's own name is compared here (gitlab.md, list-items).
         query = (
-            "query($path: ID!, $lane: String) { namespace(fullPath: $path) {\n"
+            "query($path: ID!, $endCursor: String) { namespace(fullPath: $path) {\n"
             "  workItems(state: opened, types: [ISSUE], includeDescendants: true,\n"
-            f"            status: {{name: $lane}}, first: {PAGE}) {{\n"
-            "    pageInfo { hasNextPage }\n"
-            "    nodes { iid title webUrl author { username } namespace { fullPath } } } } }\n"
+            f"            first: {PAGE}, after: $endCursor) {{\n"
+            "    pageInfo { hasNextPage endCursor }\n"
+            "    nodes { iid title webUrl author { username } namespace { fullPath }\n"
+            "      widgets { ... on WorkItemWidgetStatus { status { name } } } } } } }\n"
         )
-        out = self.api(
-            "graphql", "-f", f"path={path}", "-f", f"lane={self.config.ready_lane}",
-            "-f", f"query={query}",
-        )  # fmt: skip
-        namespace = parse_json(out)["data"]["namespace"]
-        if namespace is None:
+        pages = [
+            parse_json(line)
+            for line in self.api(
+                "graphql", "--paginate", "--output", "ndjson", "-f", f"path={path}",
+                "-f", f"query={query}",
+            ).splitlines()
+            if line.strip()
+        ]  # fmt: skip
+        if any(page["data"]["namespace"] is None for page in pages):
             raise TrackerError(f"{path} was not found or this login cannot read it")
-        items = namespace["workItems"]
-        if items["pageInfo"]["hasNextPage"]:
-            warn_truncated(f"the {self.config.ready_lane} lane")
         return tuple(
             Item(node["namespace"]["fullPath"], int(node["iid"]), node["title"], node["webUrl"],
                  gitlab_author(node))
-            for node in items["nodes"]
+            for page in pages
+            for node in page["data"]["namespace"]["workItems"]["nodes"]
+            if self.config.ready_lane in status_names(node)
         )  # fmt: skip
 
     @staticmethod
@@ -508,6 +513,12 @@ class GitLab(Tracker):
 def gitlab_author(node: dict[str, Any]) -> str | None:
     """A GitLab object's author username; null for a deleted account."""
     return node["author"]["username"] if node["author"] else None
+
+
+def status_names(node: dict[str, Any]) -> list[str]:
+    """A work item's Status widget name (a list of zero or one: an item without the widget, or
+    with no Status set, has none)."""
+    return [widget["status"]["name"] for widget in node["widgets"] if widget.get("status")]
 
 
 TRACKERS: dict[type[registry.Board], type[Tracker]] = {

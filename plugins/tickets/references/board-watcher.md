@@ -24,8 +24,10 @@ At start it reads the signed-in login over REST. Per tick it makes, on GitHub, o
 (the Ready lane and every repo's open pull requests) and a REST read for each pull request that
 left the open list. On GitLab it makes REST reads, every page (the Ready label's issues, each
 repo's open merge requests by the login, each merge request that left the list), and with
-`Lanes: status` one GraphQL query for the Ready lane in place of the issue read. A GraphQL list
-reads its first 100 entries and says so on stderr when there are more.
+`Lanes: status` one paged GraphQL read of the open issues in place of the issue read; it keeps the
+issues whose Status widget reads the Ready lane, because GitLab's server-side status filter lags
+the widget for recently changed issues. On GitHub the GraphQL lists read their first 100 entries
+and say so on stderr when there are more.
 
 ## The event lines
 

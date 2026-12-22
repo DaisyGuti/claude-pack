@@ -123,7 +123,7 @@ command for one. `jq` must be installed. When the installed `glab` rejects a fla
   Status on a closed issue reopens it.
 - **GraphQL calls** go through `glab api --hostname <host> graphql -f query='<query>'`
   with each variable as another `-f name=value` (a missing variable is null; a null
-  `$lane` in **list-items** filters nothing). `--paginate` follows
+  `$lane` in the settle step's closed call filters nothing). `--paginate` follows
   `pageInfo { hasNextPage endCursor }` through a `$endCursor` variable and prints one JSON
   document per page, so read the pages with `jq -s` or a filter that runs per document. An
   error in the query or a refused mutation comes back as an `errors` list and `glab`
@@ -302,10 +302,10 @@ Status mode, one call for a group or a project board (`namespace` takes either p
 
 ```bash
 glab api --hostname <host> graphql --paginate -f path="<board path>" -f state=opened \
-  [-f lane="<lane value>"] -f query='query($path: ID!, $state: IssuableState, $lane: String, $endCursor: String) {
+  -f query='query($path: ID!, $state: IssuableState, $endCursor: String) {
   namespace(fullPath: $path) {
     workItems(state: $state, types: [ISSUE], includeDescendants: true,
-              status: {name: $lane}, first: 100, after: $endCursor) {
+              first: 100, after: $endCursor) {
       pageInfo { hasNextPage endCursor }
       nodes { iid title namespace { fullPath } widgets {
         ... on WorkItemWidgetStatus { status { name } }
@@ -314,25 +314,43 @@ glab api --hostname <host> graphql --paginate -f path="<board path>" -f state=op
     }
   }
 }' |
-jq -c --argjson lanes '["<every lane value>"]' --argjson prios '["<every priority value>"]' '
+jq -c --arg want "<lane value, or an empty string for every lane>" \
+  --argjson lanes '["<every lane value>"]' --argjson prios '["<every priority value>"]' '
   .data.namespace.workItems.nodes[] |
   ([.widgets[] | select(has("labels")) | .labels.nodes[].title]) as $labels | {
   item_ref: null, number: (.iid | tonumber), repo: .namespace.fullPath, type: "issue", title,
   lane: ([.widgets[] | select(has("status")) | .status.name // empty | select(. as $s | $lanes | index($s))] | .[0]),
   priority: ([$labels[] | select(. as $l | $prios | index($l))] | .[0]),
-  labels: $labels, assignees: [.widgets[] | select(has("assignees")) | .assignees.nodes[].username]}'
+  labels: $labels, assignees: [.widgets[] | select(has("assignees")) | .assignees.nodes[].username]} |
+  select($want == "" or .lane == $want)'
 ```
 
-Leave out `-f lane=` to list every lane. Issues come back newest first. A Status that is
+Pass an empty `want` to list every lane. Issues come back newest first. A Status that is
 not a registry lane (Skip and Duplicate on the checked board) reads as `lane` null. The
 group form includes projects in subgroups (`includeDescendants`, ignored for a project
-path; checked: the group call returned issues of projects in a subgroup). Checked on
-the group board: 459 open issues across 12 projects, every one with a Status, in about
-25 seconds; the `Ready` filter returned 25 in 3 seconds, the same 25 the unfiltered call
-put in Ready. The settle step's closed call is the same command with `-f state=closed`,
-run once for each lane other than done with that lane as `-f lane=` (the variable takes
-one value), which keeps it to the few tickets it can act on instead of every closed issue; it found none on the checked board, since closing
-applies Done (see Terms).
+path; checked: the group call returned issues of projects in a subgroup).
+
+**The lane is selected in the jq, never by the server.** The query has no
+`status: {name: ...}` filter on `workItems`, because that filter lags the Status widget for
+recently changed items. Seen 2026-12-22 on a self-managed GitLab 19.5 group board (rcf,
+board 6): the filtered `Ready` read returned 33 issues, 3 of them assigned to the run's
+login, while an unfiltered read of the same group showed 14 of that login's open issues
+whose own Status widget read Ready. The 11 missed had been set to Ready by grooming shortly
+before; hours later the filter and the widget agreed again (38 against 38). The widget is the
+source of truth and the filter is not, and a Ready ticket the read misses is never
+dispatched, so a run would report "nothing to do". The jq compares the widget's name with
+the lane, which is what `lane` already holds.
+
+Cost: the unfiltered read took about 25 seconds for 459 open issues across 12 projects on
+the checked board (every one with a Status), and 1331 open issues took 14 pages on the rcf
+board.
+
+The settle step's closed call keeps the server filter: it is the same command with
+`-f state=closed` and, in the query, `$lane: String` declared and
+`status: {name: $lane}` added to `workItems`, run once for each lane other than done with
+that lane as `-f lane=` (the variable takes one value). Reading every closed issue would
+cost far more, and a closed issue the filter misses is harmless, since the next grooming
+pass picks it up. It found none on the checked board, since closing applies Done (see Terms).
 
 ## read-issue
 
