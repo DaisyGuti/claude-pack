@@ -337,6 +337,12 @@ def test_ready_means_planned_in_planning_and_grooming() -> None:
     assert "| Planned, with no open blocker | ready |" in triage
     assert "| Not planned yet | backlog until step 7 plans it" in triage
     assert "A labelled ticket never waits in the backlog." in triage
+    # A planned P3 goes to Ready like any ticket; grooming never plans a P3 itself.
+    assert "| A P3 not planned yet | backlog until a person plans it" in triage
+    assert "| A P3, or" not in triage
+    assert "only when every child is a P3" not in triage
+    dispatch = grooming[grooming.index("## 7.") : grooming.index("## 8.")]
+    assert "left in the backlog except a P3" in dispatch
     for doc in (
         PLUGIN / "skills" / "daily-grooming" / "SKILL.md",
         PLUGIN / "README.md",

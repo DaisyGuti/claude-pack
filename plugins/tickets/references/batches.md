@@ -155,8 +155,9 @@ Lanes stay on the children; the board shows children. Children follow their pare
 a batch is **ready** when the parent's plan covers every open child and no child is
 blocked, and then grooming moves every open child to the ready lane together. Until then,
 every child stays in (or goes back to) the backlog lane. Any child in the in-progress or
-review lane holds the whole batch where it is. A batch whose children are all P3 (or
-deferred) waits in the backlog like a P3 single; one higher child lets it move.
+review lane holds the whole batch where it is. A batch whose children are all P3 waits in
+the backlog until a person plans it, like an unplanned P3 single; once planned it moves like any
+other batch. A batch the repo's brief defers waits in the backlog.
 
 ## Working a batch (work-tickets, ticket-worker)
 

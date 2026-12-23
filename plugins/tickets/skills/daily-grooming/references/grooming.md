@@ -234,16 +234,23 @@ child. A planned batch with no blocked child sends every open child to ready; ot
 child that is not held goes to (or stays in) the backlog lane. A child in the in-progress or
 review lane, or in the `closes` list of an open review, holds the whole batch where it is: no
 child of it moves. A batch is
-deferred, and its children go to the backlog, only when every child is a P3 or deferred. The
-table below is for singles.
+deferred, and its children go to the backlog, only when the repo's brief defers every child. A
+batch whose children are all P3 moves like any other once its plan covers them; grooming does
+not write that plan (step 7). The table below is for singles.
 
 For everything else (the open tickets that are not held):
 
 | Condition | Lane |
 | --- | --- |
-| A P3, or the repo's brief marks it deferred or outside the current work | backlog |
+| The repo's brief marks it deferred or outside the current work | backlog |
 | Planned, with no open blocker | ready |
+| A P3 not planned yet | backlog until a person plans it (`/tickets:plan-ticket`) |
 | Not planned yet | backlog until step 7 plans it; a ticket already in ready stays there until then |
+
+A P3 is planned only on request, never by grooming, so the queue fills with P0 to P2 work
+first. The priority never keeps a planned ticket out of ready: once a P3 carries a
+`### Final Plan` and no open blocker, it goes to the ready lane like any other ticket and
+stays there, ranked last in step 5.
 
 ## 5. Order the Ready lane
 
@@ -285,8 +292,8 @@ tracker's error, and the run goes on to the next change; never retry one in a lo
 
 After the lanes are set, a Ready ticket is dispatchable when it has a plan, a priority,
 one model label and one run label. For every ticket in the ready lane that is not held, and
-every other unplanned, unblocked ticket step 4 left in the backlog, board-wide (not only the
-ones assigned to the person running this):
+every other unplanned, unblocked ticket step 4 left in the backlog except a P3, board-wide
+(not only the ones assigned to the person running this):
 
 1. **read-issue**. A `### Final Plan` comment means it is planned.
 2. **Unplanned:** plan it by `plan-one-ticket.md`. The model label is sized to the plan's
